@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Phishing Email Analyzer</title>
+<style>
+  :root {
+    --bg: #0f1117;
+    --panel: #161922;
+    --border: #2a2e3a;
+    --text: #e6e8ee;
+    --muted: #9aa0ad;
+    --accent: #ff7a59;
+    --accent2: #ffb347;
+    --clean: #51cf66;
+    --suspicious: #ffd93d;
+    --malicious: #ff4d4f;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    padding: 24px;
+  }
+  .wrap { max-width: 900px; margin: 0 auto; }
+  h1 {
+    font-size: 22px;
+    margin-bottom: 4px;
+    background: linear-gradient(90deg, var(--accent), var(--accent2));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    display: inline-block;
+  }
+  .subtitle { color: var(--muted); font-size: 13px; margin-bottom: 20px; line-height: 1.5; }
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 18px;
+    margin-bottom: 18px;
+  }
+  .panel h2 { font-size: 13px; margin: 0 0 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; }
+  textarea {
+    width: 100%;
+    min-height: 220px;
+    background: #0c0e14;
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px;
+    font-family: "SF Mono", Consolas, monospace;
+    font-size: 12px;
+    resize: vertical;
+  }
+  .controls { display: flex; gap: 10px; margin-top: 12px; flex-wrap: wrap; align-items: center; }
+  button {
+    background: linear-gradient(90deg, var(--accent), var(--accent2));
+    color: #1a1a1a;
+    border: none;
+    padding: 10px 18px;
+    border-radius: 8px;
+    font-weight: 600;
+    cursor: pointer;
+    font-size: 13px;
+  }
+  button.secondary { background: transparent; color: var(--text); border: 1px solid var(--border); }
+  label.fileLabel {
+    border: 1px solid var(--border);
+    padding: 10px 16px;
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 13px;
+    color: var(--muted);
+  }
+  input[type=file] { display: none; }
+  .note { font-size: 11.5px; color: var(--muted); margin-top: 8px; line-height: 1.5; }
+  .verdict-banner {
+    padding: 16px;
+    border-radius: 10px;
+    margin-bottom: 16px;
+    font-weight: 700;
+    font-size: 16px;
+    text-align: center;
+  }
+  .verdict-banner.clean { background: rgba(81,207,102,0.15); color: var(--clean); border: 1px solid var(--clean); }
+  .verdict-banner.suspicious { background: rgba(255,217,61,0.15); color: var(--suspicious); border: 1px solid var(--suspicious); }
+  .verdict-banner.malicious { background: rgba(255,77,79,0.15); color: var(--malicious); border: 1px solid var(--malicious); }
+  .score-row { display: flex; justify-content: center; align-items: center; gap: 16px; margin-bottom: 16px; }
+  .score-circle {
+    width: 70px; height: 70px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 22px; font-weight: 700;
+    border: 3px solid var(--border);
+  }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 16px; }
+  .field {
+    background: #0c0e14;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px;
+  }
+  .field .lbl { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 4px; }
+  .field .val { font-size: 13.5px; font-weight: 600; word-break: break-word; }
+  .flags-section h3 { font-size: 12.5px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; margin: 18px 0 10px; }
+  .flag-item {
+    display: flex; gap: 10px; align-items: flex-start;
+    padding: 10px 12px; border-radius: 8px; margin-bottom: 8px; font-size: 13px;
+  }
+  .flag-item.high { background: rgba(255,77,79,0.1); border: 1px solid rgba(255,77,79,0.3); }
+  .flag-item.medium { background: rgba(255,217,61,0.08); border: 1px solid rgba(255,217,61,0.25); }
+  .flag-item.info { background: rgba(255,255,255,0.03); border: 1px solid var(--border); }
+  .flag-badge { font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 4px; white-space: nowrap; }
+  .flag-badge.high { background: var(--malicious); color: #1a1a1a; }
+  .flag-badge.medium { background: var(--suspicious); color: #1a1a1a; }
+  .flag-badge.info { background: var(--muted); color: #1a1a1a; }
+  .links-list { font-size: 12.5px; font-family: "SF Mono", Consolas, monospace; }
+  .links-list .link-row { padding: 8px; background: #0c0e14; border-radius: 6px; margin-bottom: 6px; border: 1px solid var(--border); word-break: break-all; }
+  .empty { color: var(--muted); text-align: center; padding: 30px; font-size: 13px; }
+  .error-box {
+    background: rgba(255,77,79,0.1); border: 1px solid var(--malicious); color: var(--malicious);
+    padding: 12px; border-radius: 8px; font-size: 13px; margin-top: 10px;
+  }
+  .footer-note { color: var(--muted); font-size: 11.5px; margin-top: 20px; text-align: center; line-height: 1.6; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Phishing Email Analyzer</h1>
+  <div class="subtitle">Paste the raw source of a suspicious email and get an automated triage report — header analysis, authentication checks, and red-flag detection, the way an L0 analyst would do it manually.</div>
+
+  <div class="panel">
+    <h2>1. Email Source (raw .eml content)</h2>
+    <textarea id="emailInput" placeholder="Paste the raw email source here (headers + body)...
+
+How to get raw source:
+- Gmail: open email → ⋮ menu → 'Show original'
+- Outlook: open email → ... menu → 'View message source'
+- Then copy everything and paste it here"></textarea>
+    <div class="controls">
+      <button onclick="analyzeEmail()">🔍 Analyze Email</button>
+      <button class="secondary" onclick="loadSample()">Load Sample Phishing Email</button>
+      <label class="fileLabel">Upload .eml/.txt
+        <input type="file" id="fileInput" accept=".eml,.txt" onchange="handleFile(event)">
+      </label>
+    </div>
+    <div class="note">Everything runs locally in your browser — nothing is uploaded anywhere.</div>
+  </div>
+
+  <div id="errorBox"></div>
+
+  <div class="panel" id="resultCard" style="display:none;">
+    <h2>2. Triage Report</h2>
+    <div class="score-row">
+      <div class="score-circle" id="scoreCircle">0</div>
+      <div id="verdictBanner" class="verdict-banner" style="flex:1;"></div>
+    </div>
+    <div class="grid" id="headerGrid"></div>
+
+    <div class="flags-section">
+      <h3>🚩 Red Flags Detected</h3>
+      <div id="flagsBox"></div>
+    </div>
+
+    <div class="flags-section">
+      <h3>🔗 Links Found in Email</h3>
+      <div id="linksBox" class="links-list"></div>
+    </div>
+  </div>
+
+  <div class="footer-note">
+    Checks: sender/reply-to mismatch, display-name spoofing, SPF/DKIM/DMARC results, suspicious links,
+    URL shorteners, look-alike domains, urgency language, and more.
+  </div>
+</div>
+
+<script>
+const SAMPLE_EMAIL = `Delivered-To: victim@company.com
+Received: from mail.suspicious-domain.ru (mail.suspicious-domain.ru [185.220.101.45])
+    by mx.google.com with ESMTPS id abc123;
+    Mon, 29 Jun 2026 09:15:22 -0700 (PDT)
+Authentication-Results: mx.google.com;
+    spf=fail (google.com: domain of noreply@paypal-security-alert.com does not designate 185.220.101.45 as permitted sender)
+    dkim=fail
+    dmarc=fail
+Reply-To: paypal.recovery@gmail.com
+From: "PayPal Security Team" <noreply@paypal-security-alert.com>
+To: victim@company.com
+Subject: URGENT: Your account has been limited - Action Required within 24 hours
+Date: Mon, 29 Jun 2026 09:15:20 -0700
+Content-Type: text/html; charset=UTF-8
+
+Dear Valued Customer,
+
+We have detected unusual activity on your account. Your account has been temporarily LIMITED.
+
+You must verify your identity immediately or your account will be permanently suspended within 24 hours.
+
+Click here to verify your account: http://bit.ly/3xK9pLm
+
+If you do not act now, you will lose access to your funds permanently.
+
+This is your final notice.
+
+PayPal Security Team
+http://paypal-secure-verification.tk/login`;
+
+function loadSample() {
+  document.getElementById('emailInput').value = SAMPLE_EMAIL;
+}
+
+function handleFile(evt) {
+  const file = evt.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = (e) => { document.getElementById('emailInput').value = e.target.result; };
+  reader.readAsText(file);
+}
+
+function showError(msg) {
+  document.getElementById('errorBox').innerHTML = `<div class="error-box">${msg}</div>`;
+}
+function clearError() {
+  document.getElementById('errorBox').innerHTML = '';
+}
+
+function parseHeaders(raw) {
+  const headers = {};
+  // Headers end at first blank line
+  const splitIdx = raw.search(/\r?\n\r?\n/);
+  const headerBlock = splitIdx >= 0 ? raw.slice(0, splitIdx) : raw;
+  const body = splitIdx >= 0 ? raw.slice(splitIdx) : '';
+
+  // Unfold headers (lines starting with whitespace are continuations)
+  const unfolded = headerBlock.replace(/\r?\n[ \t]+/g, ' ');
+  const lines = unfolded.split(/\r?\n/);
+
+  for (const line of lines) {
+    const m = line.match(/^([A-Za-z\-]+):\s*(.*)$/);
+    if (m) {
+      const key = m[1].toLowerCase();
+      if (headers[key]) {
+        headers[key] += ' | ' + m[2];
+      } else {
+        headers[key] = m[2];
+      }
+    }
+  }
+  return { headers, body };
+}
+
+function extractEmailAddress(field) {
+  if (!field) return null;
+  const m = field.match(/<([^>]+)>/) || field.match(/([\w.+-]+@[\w.-]+\.\w+)/);
+  return m ? m[1].toLowerCase() : null;
+}
+
+function extractDomain(email) {
+  if (!email) return null;
+  const parts = email.split('@');
+  return parts.length === 2 ? parts[1].toLowerCase() : null;
+}
+
+function extractLinks(body) {
+  const urlRe = /(https?:\/\/[^\s"'<>\)]+)/gi;
+  const matches = body.match(urlRe) || [];
+  return [...new Set(matches)];
+}
+
+const URL_SHORTENERS = ['bit.ly', 'tinyurl.com', 'goo.gl', 't.co', 'ow.ly', 'is.gd', 'buff.ly', 'shorte.st'];
+const SUSPICIOUS_TLDS = ['.tk', '.ml', '.ga', '.cf', '.gq', '.xyz', '.top', '.club', '.work'];
+const URGENCY_WORDS = ['urgent', 'immediately', 'act now', 'final notice', 'suspended', 'limited',
+                        'verify your account', 'within 24 hours', 'click here', 'confirm your identity',
+                        'unusual activity', 'permanently', 'last chance', 'expire'];
+
+function analyzeEmail() {
+  const raw = document.getElementById('emailInput').value;
+  clearError();
+
+  if (!raw.trim()) {
+    showError('Paste an email source or load the sample first.');
+    return;
+  }
+
+  const { headers, body } = parseHeaders(raw);
+  const flags = [];
+  let score = 0;
+
+  const fromField = headers['from'] || '';
+  const replyToField = headers['reply-to'] || '';
+  const fromEmail = extractEmailAddress(fromField);
+  const fromDomain = extractDomain(fromEmail);
+  const replyToEmail = extractEmailAddress(replyToField);
+  const replyToDomain = extractDomain(replyToEmail);
+
+  // 1. From / Reply-To mismatch
+  if (replyToEmail && fromEmail && replyToDomain !== fromDomain) {
+    flags.push({ level: 'high', text: `Reply-To domain (${replyToDomain}) doesn't match From domain (${fromDomain}) — classic phishing technique to redirect replies.` });
+    score += 25;
+  }
+
+  // 2. Display name spoofing (display name mentions a brand but domain doesn't match)
+  const displayNameMatch = fromField.match(/^"?([^"<]+)"?\s*</);
+  if (displayNameMatch) {
+    const displayName = displayNameMatch[1].toLowerCase();
+    const knownBrands = ['paypal', 'microsoft', 'apple', 'amazon', 'google', 'bank', 'netflix', 'irs', 'dhl', 'fedex'];
+    const mentionedBrand = knownBrands.find(b => displayName.includes(b));
+    if (mentionedBrand && fromDomain && !fromDomain.includes(mentionedBrand)) {
+      flags.push({ level: 'high', text: `Display name claims to be "${mentionedBrand.toUpperCase()}" but sending domain is "${fromDomain}" — likely brand impersonation.` });
+      score += 30;
+    }
+  }
+
+  // 3. Authentication results
+  const authResults = (headers['authentication-results'] || '').toLowerCase();
+  if (authResults) {
+    if (authResults.includes('spf=fail')) { flags.push({ level: 'high', text: 'SPF check FAILED — sending server not authorized for this domain.' }); score += 20; }
+    if (authResults.includes('dkim=fail')) { flags.push({ level: 'high', text: 'DKIM check FAILED — message integrity/signature could not be verified.' }); score += 15; }
+    if (authResults.includes('dmarc=fail')) { flags.push({ level: 'high', text: 'DMARC check FAILED — domain owner\'s policy was not satisfied.' }); score += 15; }
+    if (authResults.includes('spf=pass') && authResults.includes('dkim=pass')) {
+      flags.push({ level: 'info', text: 'SPF and DKIM both passed — sender authentication looks legitimate (doesn\'t rule out a compromised legit account).' });
+    }
+  } else {
+    flags.push({ level: 'medium', text: 'No Authentication-Results header found — cannot verify SPF/DKIM/DMARC from this source (may have been stripped, or this is an incomplete paste).' });
+    score += 5;
+  }
+
+  // 4. Links analysis
+  const links = extractLinks(body);
+  let shortenerFound = false;
+  let suspiciousTldFound = false;
+  links.forEach(link => {
+    try {
+      const url = new URL(link);
+      const host = url.hostname.toLowerCase();
+      if (URL_SHORTENERS.some(s => host.includes(s))) shortenerFound = true;
+      if (SUSPICIOUS_TLDS.some(tld => host.endsWith(tld))) suspiciousTldFound = true;
+    } catch (e) { /* ignore malformed URLs */ }
+  });
+  if (shortenerFound) {
+    flags.push({ level: 'medium', text: 'URL shortener detected in email body — commonly used to hide the real destination of phishing links.' });
+    score += 10;
+  }
+  if (suspiciousTldFound) {
+    flags.push({ level: 'medium', text: 'Link uses an uncommon/free TLD (.tk, .xyz, .ml, etc.) often abused for throwaway phishing domains.' });
+    score += 10;
+  }
+  if (links.length > 0 && fromDomain) {
+    const externalLinks = links.filter(l => { try { return !new URL(l).hostname.includes(fromDomain.split('.').slice(-2).join('.')); } catch(e) { return true; } });
+    if (externalLinks.length === links.length && links.length > 0) {
+      flags.push({ level: 'info', text: `All ${links.length} link(s) point to a domain different from the sender's domain — worth verifying before clicking.` });
+    }
+  }
+
+  // 5. Urgency language
+  const bodyLower = body.toLowerCase();
+  const foundUrgency = URGENCY_WORDS.filter(w => bodyLower.includes(w));
+  if (foundUrgency.length >= 2) {
+    flags.push({ level: 'medium', text: `Body contains ${foundUrgency.length} urgency/pressure phrases (e.g. "${foundUrgency.slice(0,3).join('", "')}") — common social engineering tactic to rush victims.` });
+    score += Math.min(foundUrgency.length * 4, 20);
+  }
+
+  // 6. Received header / origin check
+  const received = headers['received'] || '';
+  if (received && fromDomain && !received.toLowerCase().includes(fromDomain.split('.').slice(-2)[0])) {
+    flags.push({ level: 'info', text: 'Originating mail server in Received headers does not obviously match the From domain — worth cross-checking sender infrastructure.' });
+  }
+
+  if (flags.length === 0) {
+    flags.push({ level: 'info', text: 'No major red flags detected based on automated checks. Still apply manual judgment — sophisticated phishing can pass automated checks.' });
+  }
+
+  score = Math.min(score, 100);
+  renderResult(score, flags, links, headers, { fromEmail, fromDomain, replyToEmail });
+}
+
+function renderResult(score, flags, links, headers, parsed) {
+  const banner = document.getElementById('verdictBanner');
+  const circle = document.getElementById('scoreCircle');
+  circle.textContent = score;
+
+  let verdictClass, verdictText;
+  if (score >= 50) { verdictClass = 'malicious'; verdictText = '🔴 HIGH RISK — Strong phishing indicators present'; circle.style.borderColor = 'var(--malicious)'; circle.style.color = 'var(--malicious)'; }
+  else if (score >= 20) { verdictClass = 'suspicious'; verdictText = '🟡 SUSPICIOUS — Some red flags, investigate further'; circle.style.borderColor = 'var(--suspicious)'; circle.style.color = 'var(--suspicious)'; }
+  else { verdictClass = 'clean'; verdictText = '🟢 LOW RISK — Few/no automated red flags'; circle.style.borderColor = 'var(--clean)'; circle.style.color = 'var(--clean)'; }
+
+  banner.className = 'verdict-banner ' + verdictClass;
+  banner.textContent = verdictText;
+
+  const headerFields = [
+    { lbl: 'From', val: headers['from'] || 'Not found' },
+    { lbl: 'Reply-To', val: headers['reply-to'] || 'Same as From / not set' },
+    { lbl: 'Subject', val: headers['subject'] || 'Not found' },
+    { lbl: 'Date', val: headers['date'] || 'Not found' },
+  ];
+  document.getElementById('headerGrid').innerHTML = headerFields.map(f =>
+    `<div class="field"><div class="lbl">${f.lbl}</div><div class="val">${f.val}</div></div>`
+  ).join('');
+
+  const order = { high: 0, medium: 1, info: 2 };
+  flags.sort((a, b) => order[a.level] - order[b.level]);
+  document.getElementById('flagsBox').innerHTML = flags.map(f =>
+    `<div class="flag-item ${f.level}"><span class="flag-badge ${f.level}">${f.level.toUpperCase()}</span><span>${f.text}</span></div>`
+  ).join('');
+
+  document.getElementById('linksBox').innerHTML = links.length
+    ? links.map(l => `<div class="link-row">${l}</div>`).join('')
+    : '<div class="empty">No links found in email body.</div>';
+
+  document.getElementById('resultCard').style.display = 'block';
+}
+</script>
+</body>
+</html>
